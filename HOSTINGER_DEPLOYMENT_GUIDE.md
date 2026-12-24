@@ -69,8 +69,23 @@ If you are using Hostinger's **Node.js** feature (available on Business Hosting,
    - Click **Run NPM Build** (or run `npm run build` via SSH/Terminal).
    - Click **Restart Application**.
 
-3. **Health Check**:
+3. **Configure Admin Security Environment Variables (Recommended)**:
+   In Hostinger Node.js Manager -> **Environment variables** (or a server-side `.env` file outside `public_html`), set:
+   - `ADMIN_USERNAME` = `admin`
+   - `ADMIN_PASSWORD` = *(your strong admin password — never commit to Git)*
+   - `ADMIN_TOTP_SECRET` = *(optional; leave empty to scan the QR code on first login and save automatically in `data/admin-auth.json`)*
+
+   > If you leave `ADMIN_PASSWORD` empty, opening the Admin Portal shows a one-time **First-Run Admin Setup** form where you claim your password and link Google Authenticator. Make sure to complete setup before sharing your site publicly.
+
+4. **Preserve Persistent Folders on Redeploy**:
+   - `data/` — holds your hashed admin password and Google Authenticator configuration (`data/admin-auth.json`)
+   - `uploads/` — holds all product and hero banner images uploaded from the Admin Panel
+
+   Include `server.js` and the `server/` folder when uploading updates, and do **not** delete `data/` or `uploads/`.
+
+5. **Health Check**:
    - Your app includes a built-in health check at `https://yourdomain.com/api/health`.
+   - Note: Password login, Google Authenticator 2FA, and direct file uploads require **Hostinger Node.js Application Hosting** (Method 2). Standard static-only hosting (Method 1) does not execute `server.js`.
 
 ---
 

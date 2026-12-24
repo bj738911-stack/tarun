@@ -9,7 +9,8 @@ export const AuthModal: React.FC = () => {
     authModalMode,
     setAuthModalMode,
     loginUser,
-    registerUser
+    registerUser,
+    navigateTo
   } = useStore();
 
   const [email, setEmail] = useState('');
@@ -29,8 +30,7 @@ export const AuthModal: React.FC = () => {
         setError('Please provide your email and password.');
         return;
       }
-      const role = email.toLowerCase().includes('admin') ? 'admin' : 'customer';
-      loginUser(email, role);
+      loginUser(email, 'customer');
     } else {
       if (!name.trim() || !email.trim() || !password.trim()) {
         setError('Please fill in all required fields.');
@@ -44,8 +44,9 @@ export const AuthModal: React.FC = () => {
     loginUser('customer@attrxnwear.com', 'customer');
   };
 
-  const handleDemoAdminLogin = () => {
-    loginUser('admin@attrxnwear.com', 'admin');
+  const handleOpenAdminPortal = () => {
+    setIsAuthModalOpen(false);
+    navigateTo('admin');
   };
 
   return (
@@ -123,11 +124,11 @@ export const AuthModal: React.FC = () => {
               <span>Customer Demo</span>
             </button>
             <button
-              onClick={handleDemoAdminLogin}
+              onClick={handleOpenAdminPortal}
               className="px-3 py-2 bg-amber-50 border border-amber-200 hover:border-amber-400 text-amber-900 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-sm"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
-              <span>Admin Demo</span>
+              <span>Admin Login (2FA)</span>
             </button>
           </div>
         </div>

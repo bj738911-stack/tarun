@@ -678,8 +678,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setReviews((prev) => prev.filter((r) => r.id !== reviewId));
   };
 
-  // User Auth
-  const loginUser = (email: string, role: 'customer' | 'admin' = 'customer') => {
+  // User Auth (customer storefront profile; admin access is strictly verified server-side with 2FA)
+  const loginUser = (email: string, _role: 'customer' | 'admin' = 'customer') => {
     const nameFromEmail = email.split('@')[0].replace('.', ' ');
     const formattedName = nameFromEmail
       .split(' ')
@@ -688,10 +688,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const userObj: User = {
       id: `usr-${Date.now()}`,
-      name: role === 'admin' ? 'Admin Director' : formattedName || 'Marcus Sterling',
+      name: formattedName || 'Marcus Sterling',
       email,
       phone: '+1 (555) 019-2834',
-      role,
+      role: 'customer',
       savedAddresses: [
         {
           fullName: formattedName || 'Marcus Sterling',

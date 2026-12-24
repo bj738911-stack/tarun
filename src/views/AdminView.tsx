@@ -17,11 +17,22 @@ import {
   Search,
   ExternalLink,
   ChevronRight,
-  ShieldCheck
+  ShieldCheck,
+  LogOut,
+  Lock
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { Product, ShirtCategory, GenerationStyle, ShirtSize, ShirtFit } from '../types';
 import { formatPrice } from '../utils/currency';
+import { AdminLoginGate } from '../components/admin/AdminLoginGate';
+import { ImageInputControl } from '../components/admin/ImageInputControl';
+import { AdminSecurityTab } from '../components/admin/AdminSecurityTab';
+import {
+  AdminAuthStatus,
+  AdminSessionResponse,
+  isSafeImageUrl,
+  logoutAdminSession
+} from '../utils/adminApi';
 
 export const AdminView: React.FC = () => {
   const {
@@ -43,9 +54,16 @@ export const AdminView: React.FC = () => {
     navigateTo
   } = useStore();
 
+  // In-memory admin session (never persisted to localStorage or sessionStorage)
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminUsername, setAdminUsername] = useState<string>('admin');
+  const [authStatus, setAuthStatus] = useState<AdminAuthStatus | null>(null);
+
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'products' | 'orders' | 'coupons' | 'reviews' | 'banners'
+    'overview' | 'products' | 'orders' | 'coupons' | 'reviews' | 'banners' | 'security'
   >('overview');
+  const [productFormError, setProductFormError] = useState('');
+  const [bannerError, setBannerError] = useState('');
 
   // Product Filter & Modal
   const [productSearch, setProductSearch] = useState('');
@@ -107,17 +125,30 @@ export const AdminView: React.FC = () => {
 
   const handleSaveProduct = (e: React.FormEvent) => {
     e.preventDefault();
+    setProductFormError('');
     if (!formData.name.trim()) return;
+
+    const cleanImages = formData.images.map((u) => u.trim()).filter(Boolean);
+    if (cleanImages.length === 0) {
+      setProductFormError('Please upload or paste at least one primary product image.');
+      return;
+    }
+    if (!cleanImages.every((u) => isSafeImageUrl(u))) {
+      setProductFormError('All product images must be uploaded files or valid http(s) URLs.');
+      return;
+    }
+
+    const payload = { ...formData, images: cleanImages };
 
     if (editingProduct) {
       updateProduct({
         ...editingProduct,
-        ...formData,
-        slug: formData.name.toLowerCase().replace(/\s+/g, '-')
+        ...payload,
+        slug: payload.name.toLowerCase().replace(/\s+/g, '-')
       });
       setEditingProduct(null);
     } else {
-      addProduct(formData);
+      addProduct(payload);
     }
 
     setIsAddProductModalOpen(false);
@@ -170,6 +201,11 @@ export const AdminView: React.FC = () => {
 
   const handleSaveBanners = (e: React.FormEvent) => {
     e.preventDefault();
+    setBannerError('');
+    if (heroImage.trim() && !isSafeImageUrl(heroImage)) {
+      setBannerError('Please upload a valid image or enter an http(s) URL.');
+      return;
+    }
     updateBannerSettings({
       heroHeadline,
       heroSubheadline,
@@ -180,29 +216,96 @@ export const AdminView: React.FC = () => {
     setTimeout(() => setBannerSaved(false), 2000);
   };
 
+  const handleAuthenticated = (session: AdminSessionResponse, status: AdminAuthStatus) => {
+    setAdminToken(session.token);
+    setAdminUsername(session.username);
+    setAuthStatus(status);
+  };
+
+  const handleAdminLogout = async () => {
+    if (adminToken) {
+      await logoutAdminSession(adminToken);
+    }
+    setAdminToken(null);
+    setActiveTab('overview');
+  };
+
+  const handlePrimaryImageChange = (nextUrl: string) => {
+    setProductFormError('');
+    setFormData((prev) => {
+      const rest = prev.images.slice(1);
+      return { ...prev, images: [nextUrl, ...rest] };
+    });
+  };
+
+  const handleGalleryImageChange = (index: number, nextUrl: string) => {
+    setProductFormError('');
+    setFormData((prev) => {
+      const copy = [...prev.images];
+      copy[index] = nextUrl;
+      return { ...prev, images: copy };
+    });
+  };
+
+  const handleAddGallerySlot = () => {
+    setFormData((prev) => {
+      if (prev.images.length >= 6) return prev;
+      return { ...prev, images: [...prev.images, ''] };
+    });
+  };
+
+  const handleRemoveGallerySlot = (index: number) => {
+    setFormData((prev) => ({
+      ...prev,
+      images: prev.images.filter((_, i) => i !== index)
+    }));
+  };
+
+  if (!adminToken) {
+    return (
+      <AdminLoginGate
+        onAuthenticated={handleAuthenticated}
+        onBackToStore={() => navigateTo('home')}
+      />
+    );
+  }
+
   return (
     <div id="admin-portal" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
       {/* Admin Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-neutral-200">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
               Admin Access
             </span>
-            <span className="text-xs text-neutral-500">ATTRXNWEAR HQ Master Control</span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <ShieldCheck className="w-3 h-3" />
+              2FA Verified
+            </span>
+            <span className="text-xs text-neutral-500">
+              Signed in as <strong className="font-mono text-neutral-800">{adminUsername}</strong>
+            </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-950 font-display mt-1">
             Store Management Console
           </h1>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <button
             onClick={() => navigateTo('home')}
             className="px-4 py-2 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer flex items-center gap-1.5"
           >
             <span>Live Store Preview</span>
             <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={handleAdminLogout}
+            className="px-4 py-2 bg-neutral-950 hover:bg-neutral-800 text-white rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1.5"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Lock &amp; Sign Out</span>
           </button>
         </div>
       </div>
@@ -267,6 +370,16 @@ export const AdminView: React.FC = () => {
         >
           <Settings className="w-4 h-4" />
           <span>Homepage Banners</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('security')}
+          className={`px-4 py-2.5 rounded-xl transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+            activeTab === 'security' ? 'bg-white shadow text-neutral-950' : 'text-neutral-600 hover:text-neutral-950'
+          }`}
+        >
+          <Lock className="w-4 h-4" />
+          <span>Security &amp; 2FA</span>
         </button>
       </div>
 
@@ -736,15 +849,21 @@ export const AdminView: React.FC = () => {
               />
             </div>
 
-            <div>
-              <label className="font-semibold text-neutral-800 block mb-1">Hero Background Image URL</label>
-              <input
-                type="url"
-                value={heroImage}
-                onChange={(e) => setHeroImage(e.target.value)}
-                className="w-full px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl font-mono text-[11px]"
-              />
-            </div>
+            <ImageInputControl
+              label="Hero Background Image"
+              value={heroImage}
+              onChange={(url) => {
+                setBannerError('');
+                setHeroImage(url);
+              }}
+              adminToken={adminToken}
+              previewAspect="wide"
+              helperText="Upload a wide banner photo (JPG, PNG, WebP, or AVIF up to 5 MB) or switch to Image URL."
+            />
+
+            {bannerError && (
+              <p className="text-xs text-red-600 font-medium">{bannerError}</p>
+            )}
 
             <button
               type="submit"
@@ -754,6 +873,17 @@ export const AdminView: React.FC = () => {
             </button>
           </form>
         </div>
+      )}
+
+      {/* 7. SECURITY & 2FA TAB */}
+      {activeTab === 'security' && (
+        <AdminSecurityTab
+          adminToken={adminToken}
+          adminUsername={adminUsername}
+          authStatus={authStatus}
+          onTokenRotated={(newToken) => setAdminToken(newToken)}
+          onLogout={handleAdminLogout}
+        />
       )}
 
       {/* Add / Edit Product Modal */}
@@ -885,15 +1015,51 @@ export const AdminView: React.FC = () => {
                   </select>
                 </div>
 
-                <div>
-                  <label className="font-semibold text-neutral-800 block mb-1">Primary Image URL</label>
-                  <input
-                    type="url"
+                <div className="sm:col-span-2 space-y-4 pt-2 border-t border-neutral-100">
+                  <ImageInputControl
+                    label="Primary Product Image"
+                    value={formData.images[0] || ''}
+                    onChange={handlePrimaryImageChange}
+                    adminToken={adminToken}
                     required
-                    value={formData.images[0]}
-                    onChange={(e) => setFormData({ ...formData, images: [e.target.value] })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl font-mono text-[11px]"
+                    previewAspect="portrait"
+                    helperText="Upload directly from your device (JPG, PNG, WebP, AVIF up to 5 MB) or paste an Image URL."
                   />
+
+                  {/* Additional Gallery Images */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+                        Additional Gallery Photos ({Math.max(0, formData.images.length - 1)}/5)
+                      </span>
+                      {formData.images.length < 6 && (
+                        <button
+                          type="button"
+                          onClick={handleAddGallerySlot}
+                          className="text-[11px] font-bold text-neutral-900 hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add Another Image</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {formData.images.slice(1).map((imgUrl, idx) => (
+                      <ImageInputControl
+                        key={idx + 1}
+                        label={`Gallery Image #${idx + 2}`}
+                        value={imgUrl}
+                        onChange={(nextUrl) => handleGalleryImageChange(idx + 1, nextUrl)}
+                        adminToken={adminToken}
+                        previewAspect="square"
+                        onRemove={() => handleRemoveGallerySlot(idx + 1)}
+                      />
+                    ))}
+                  </div>
+
+                  {productFormError && (
+                    <p className="text-xs text-red-600 font-medium">{productFormError}</p>
+                  )}
                 </div>
 
                 <div className="sm:col-span-2">
